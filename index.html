@@ -258,16 +258,16 @@ const MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov"
 const MESES_L = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 const ROUTES = ["hoy","semana","plan","fuerza","calma","historial","objetivo","registrar","cuenta"];
 const TYPES = { carrera:{label:"Carrera",c:"var(--run)",dist:true}, fuerza:{label:"Fuerza",c:"var(--str)",dist:false}, competicion:{label:"Competición",c:"var(--race)",dist:true}, otro:{label:"Otro",c:"var(--rest)",dist:true} };
-const PLAN_START = "2026-11-23"; // empezamos el lunes 23/11/2026 (el domingo 22 es el día 0)
+const PLAN_START = "2026-11-30"; // el plan empieza el lunes 30/11/2026
 const DEFAULT_OBJ = { nombre:"Media maratón de Álora", distancia:21.1, fecha:"2027-03-07", tiempo:"" };
 const DEFAULT_P = { goals:"Correr fondo y ganar fuerza", strengthDays:2, experience:"intermedio", restDay:6 };
 // Camino a la carrera: semanas de los planes de tu entrenador reordenadas en carga progresiva.
-// La semana 1 (23/11) fue corta por Talent Land (≈30 km + fuerza en casa), así que la carga sube poco a poco desde ahí:
+// El plan empieza el 30/11 con una semana suave y la carga sube poco a poco:
 // arranque, desarrollo, una descarga, volumen, específico y pico, sin subir más de un 15 % de una semana a otra salvo tras la descarga.
 // El 4.º valor marca las semanas que llevan 2 días de descanso (las de más carga y las de descarga).
 const RACE_TEMPLATE = [
-  ["2024-25-p03",2,"Arranque"],                                                                     // semana 1: la escrita a mano en SEMANAS_FIJAS
-  ["2025-26-p05",4,"Arranque",2],["2025-26-p06",4,"Arranque",2],                                    // ≈45 → 52 km
+  ["2025-26-p05",4,"Arranque"],                                                                     // semana 1 (30/11): la adaptada a mano en SEMANAS_FIJAS, ≈40 km
+  ["2025-26-p06",4,"Arranque",2],                                                                   // ≈52 km, 2 descansos
   ["2024-25-p03",2,"Desarrollo"],["2024-25-p03",4,"Desarrollo"],["2024-25-p03",3,"Desarrollo",2],   // ≈59 → 62 → 70 km
   ["2025-26-p11",4,"Descarga",2],                                                                   // ≈40 km
   ["2024-25-p02",1,"Volumen"],["2024-25-p02",2,"Volumen"],                                          // ≈82 → 91 km
@@ -275,17 +275,20 @@ const RACE_TEMPLATE = [
   // (2025-26-p08 no se usa: es el plan del grupo de chicos)
   ["2024-25-p02",4,"Pico de forma"],                                                                // ≈82 km
   ["taper",0,"Puesta a punto",2],["race",0,"Semana de carrera"]];
-const FASE_TXT = { "Arranque":"Vuelves a coger el ritmo después de Talent Land: semanas más cortas, con dos días de descanso y fuerza en casa.", "Base":"Kilómetros suaves, técnica y fuerza general.", "Desarrollo":"Series cortas, fartlek, carrera continua progresiva y tiradas de 14-16 km. Cada semana un poco más.", "Descarga":"Bajas la carga una semana para asimilar lo entrenado. Dos días de descanso.", "Volumen":"Tus semanas con más kilómetros: tiradas largas de 12 a 16 km y toboganes.", "Específico":"Series de 1 y 2 km y bloques a ritmo (II-III), cerca de tu ritmo de carrera.", "Pico de forma":"Última semana fuerte: kilómetros, toboganes y tirada de 14 km. Después ya solo toca afinar.", "Puesta a punto":"Bajas volumen y mantienes la chispa.", "Semana de carrera":"Poco y suave. Llegas fresca al día D." };
+const FASE_TXT = { "Arranque":"Empiezas suave para coger el ritmo: semanas más cortas, con dos días de descanso y una sola sesión fuerte.", "Base":"Kilómetros suaves, técnica y fuerza general.", "Desarrollo":"Series cortas, fartlek, carrera continua progresiva y tiradas de 14-16 km. Cada semana un poco más.", "Descarga":"Bajas la carga una semana para asimilar lo entrenado. Dos días de descanso.", "Volumen":"Tus semanas con más kilómetros: tiradas largas de 12 a 16 km y toboganes.", "Específico":"Series de 1 y 2 km y bloques a ritmo (II-III), cerca de tu ritmo de carrera.", "Pico de forma":"Última semana fuerte: kilómetros, toboganes y tirada de 14 km. Después ya solo toca afinar.", "Puesta a punto":"Bajas volumen y mantienes la chispa.", "Semana de carrera":"Poco y suave. Llegas fresca al día D." };
 const faseTxt = f => FASE_TXT[f.trim()]||"";
 // Semanas reescritas a mano (lunes de la semana → 7 días). Mandan sobre el plan de esa semana.
-const TL = "No entrenaste · Talent Land";
+// Semana 1 (30/11), adaptada de la semana 4 del periodo 2025-26-p05 de tu entrenador:
+// el lunes ya hiciste el fartlek, así que el resto de la semana va suave y solo hay una sesión de series cortas.
 const SEMANAS_FIJAS = {
-  "2026-11-23": [
+  "2026-11-30": [
     "Hecho: 4 km suave + fartlek 4'-3'-2'-1'-30″ alegres rc lo mismo + 10' suave",
-    TL, TL, TL,
-    "Vuelta a correr: 6 km suave + 4 progresivos suaves. Al acabar, 10' muy suaves o caminando para terminar tranquila",
-    "9 km suave (I) sin mirar el ritmo + core en casa 10' (plancha, plancha lateral y puentes de glúteo). Al acabar, 5' caminando",
-    "7 km suave (I) a sensaciones + 4 progresivos suaves. Al acabar, 5' caminando y estiramientos suaves"],
+    "30-40' (I) muy suaves para soltar las piernas + PFG I. Al acabar, 5' caminando",
+    "Descanso",
+    "5 km (I) + 9x200 (35″-38″) rc 1' + 10' (I) · Al acabar: 2-3' caminando y respirando despacio, para terminar tranquila",
+    "8 km (I) suave + core en casa 10' (plancha, plancha lateral y puentes de glúteo)",
+    "6 km (I) + 5 km (II) + 10' (I). Al acabar, 5' caminando",
+    "Descanso"],
 };
 // Vuelta a la calma: en los días de calidad, terminar siempre tranquila (sin acabar con un sprint)
 const CALMA = " · Al acabar: 2-3' caminando y respirando despacio, para terminar tranquila";
