@@ -2,14 +2,20 @@ rules_version = '2';
 // Reglas de Hybrid Coach. Copia de lo publicado en Firebase (Firestore → Reglas).
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Administradoras: un documento por email en la colección «admins» (se añaden desde la consola de Firebase).
     function isAdmin() {
-      return request.auth != null && request.auth.token.email == "maria.caparros.m@gmail.com"
-        && request.auth.token.email_verified == true;
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/admins/$(request.auth.token.email));
     }
     function soyYo(uid) { return request.auth != null && request.auth.uid == uid; }
     function aprobada() {
       return request.auth != null
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.estado == "aprobada";
+    }
+
+    match /admins/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+      allow write: if false;
     }
 
     // Planes del entrenador: solo los leen las cuentas aprobadas; solo los sube la administradora.

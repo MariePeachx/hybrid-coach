@@ -2,17 +2,18 @@
 // Usa las funciones globales de index.html: $, esc, S, P, savePerfil, render, route, fmtShort, mondayOf, addDays, ymd, today, z.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
-  sendPasswordResetEmail, sendEmailVerification, deleteUser } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+  sendPasswordResetEmail, sendEmailVerification, deleteUser, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+  getRedirectResult } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-const ADMIN = "maria.caparros.m@gmail.com";
+// Las administradoras están en Firebase (colección «admins», un documento por email): no van en el código, que es público.
 // Copia de los planes en el historial público de GitHub: solo se usa una vez, para subirlos a Firebase cuando entra la administradora
 const ORIGEN = "https://raw.githubusercontent.com/MariePeachx/hybrid-coach/07ba3180c99277e722ac66a6a3304711c268600f/";
 const CACHE_K = "hc-contenido";
 const app = initializeApp(window.HC_FIREBASE), auth = getAuth(app), db = getFirestore(app);
 auth.languageCode = "es";
-const A = window.HC_AUTH = { listo:false, user:null, datos:null, plan:null, admin:false, lista:null, aperturas:null, tab:"alta", msg:"", ok:"", busy:false, abierta:null };
+const A = window.HC_AUTH = { listo:false, user:null, datos:null, plan:null, admin:false, adminPend:false, lista:null, aperturas:null, tab:"alta", msg:"", ok:"", busy:false, abierta:null };
 
 const instalada = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const plataforma = () => /iphone|ipad|ipod/i.test(navigator.userAgent) ? "iPhone" : /android/i.test(navigator.userAgent) ? "Android" : "Ordenador";
@@ -62,15 +63,25 @@ async function cargaContenido(){
 }
 
 /* ---------- Estado de la sesión ---------- */
+async function esAdministradora(u){
+  const email = (u.email||"").toLowerCase(); if (!email) return false;
+  try { return (await getDoc(doc(db, "admins", email))).exists(); } catch(e){ return false; }
+}
 async function carga(u){
-  A.offline = false; A.user = u; A.admin = !!u && (u.email||"").toLowerCase()===ADMIN && u.emailVerified; A.datos = null; A.plan = null; A.lista = null; A.aperturas = null;
+  A.offline = false; A.user = u; A.admin = false; A.adminPend = false; A.datos = null; A.plan = null; A.lista = null; A.aperturas = null;
   if (u){
     try {
+      const esAdmin = await esAdministradora(u);
+      A.admin = esAdmin && u.emailVerified; A.adminPend = esAdmin && !u.emailVerified;
       const s = await getDoc(doc(db, "users", u.uid)); A.datos = s.exists() ? s.data() : null;
       if (A.datos) updateDoc(doc(db, "users", u.uid), { ultimaVez: serverTimestamp(), instalada: instalada(), plataforma: plataforma() }).catch(()=>{});
       if (A.datos?.estado==="aprobada"){ const p = await getDoc(doc(db, "planes", u.uid)); A.plan = p.exists() ? p.data() : null; }
       if (A.admin) await cargaAdmin();
       if (tieneAcceso()) await cargaContenido();
+      // Con Google solo entran las administradoras; las suscriptoras se apuntan con email
+      if (!A.admin && !A.adminPend && !A.datos && u.providerData.some(p=>p.providerId==="google.com")){
+        await signOut(auth); A.user = null; A.msg = "Esa cuenta de Google no es administradora. Para suscribirte, crea una cuenta con tu email.";
+      }
     } catch(e){ if (cacheLee()?.uid===u.uid) A.offline = true; else A.msg = errTxt(e); }
   }
   A.listo = true;
@@ -78,6 +89,16 @@ async function carga(u){
   render();
 }
 onAuthStateChanged(auth, async u => { await carga(u); registraApertura(); });
+getRedirectResult(auth).catch(e => aviso(errTxt(e)));
+async function conGoogle(){
+  const pr = new GoogleAuthProvider(); pr.setCustomParameters({ prompt: "select_account" });
+  aviso("");
+  try { await signInWithPopup(auth, pr); }
+  catch(e){
+    if (["auth/popup-blocked","auth/operation-not-supported-in-this-environment","auth/cancelled-popup-request"].includes(e.code)){ try { await signInWithRedirect(auth, pr); } catch(e2){ aviso(errTxt(e2)); } }
+    else if (e.code!=="auth/popup-closed-by-user") aviso(errTxt(e));
+  }
+}
 
 async function cargaAdmin(){
   const [us, ap, pl] = await Promise.all([getDocs(collection(db, "users")), getDocs(collection(db, "aperturas")), getDocs(collection(db, "planes"))]);
@@ -100,7 +121,7 @@ async function alta(){
   try {
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     sendEmailVerification(cred.user).catch(()=>{});
-    if (email!==ADMIN) await setDoc(doc(db, "users", cred.user.uid), { nombre, email, estado:"pendiente", creado: serverTimestamp(), ultimaVez: serverTimestamp(),
+    if (!(await esAdministradora(cred.user))) await setDoc(doc(db, "users", cred.user.uid), { nombre, email, estado:"pendiente", creado: serverTimestamp(), ultimaVez: serverTimestamp(),
       instalada: instalada(), plataforma: plataforma(), cuestionario: cuest, privacidad: serverTimestamp() });
     boton(false); await carga(cred.user); return;
   } catch(e){ aviso(errTxt(e)); }
@@ -171,7 +192,10 @@ const PRIV = `<details class="ses" style="margin-top:.4rem"><summary><span class
 
 function vAcceso(){
   const alta = A.tab==="alta";
-  return `<section class="card"><p class="kicker">Hybrid Coach</p><h2>Suscríbete para entrar</h2>
+  return `<section class="card"><p class="kicker">Administradoras</p>
+      <div class="actions" style="margin-top:.5rem"><button class="btn" data-cu="google" type="button" style="width:100%"><svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 38.2 44 33 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Entrar con Google</button></div>
+      <p class="hint" style="margin-top:.4rem">Solo para administradoras: entras directamente, sin registrarte.</p></section>
+    <section class="card"><p class="kicker">Hybrid Coach</p><h2>Suscríbete para entrar</h2>
     <p>Hybrid Coach es solo para suscriptoras. Es gratis: crea tu cuenta, responde unas preguntas y, cuando apruebe tu solicitud, tendrás tu plan de entrenamiento, la fuerza, la calma y tu contenido personalizado.</p>
     <div class="chips" style="margin-top:.8rem" role="group" aria-label="Acceso">
       <button class="chip" data-cu="tab" data-t="alta" aria-pressed="${alta}">Crear cuenta</button>
@@ -241,7 +265,7 @@ function vAdmin(){
 }
 window.vCuenta = function(){
   const msg = `<div id="cu-msg">${msgHtml()}</div>`;
-  const body = !A.listo ? `<div class="card empty">Conectando…</div>` : !A.user ? vAcceso() : A.admin || (A.user.email||"").toLowerCase()===ADMIN ? vAdmin() : vSuscriptora();
+  const body = !A.listo ? `<div class="card empty">Conectando…</div>` : !A.user ? vAcceso() : A.admin || A.adminPend ? vAdmin() : vSuscriptora();
   return `<div class="stack"><header class="hero"><p class="kicker">${A.admin?"Administradora":"Mi cuenta"}</p><h1>${A.admin?"Tu panel":A.user?"Hola"+(A.datos?.nombre?", "+esc(A.datos.nombre):""):"Bienvenida"}</h1></header>${msg}${body}</div>`;
 };
 window.wireCuenta = function(){
@@ -252,6 +276,7 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("[data-cu]"); if (!b) return; ev.preventDefault();
   const a = b.dataset.cu, uid = b.dataset.uid;
   if (a==="tab"){ A.tab = b.dataset.t; A.msg = A.ok = ""; render(); }
+  if (a==="google") conGoogle();
   if (a==="olvido") olvido();
   if (a==="salir") salir();
   if (a==="borrar") borrarCuenta();
