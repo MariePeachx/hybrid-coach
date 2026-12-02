@@ -281,14 +281,20 @@ const faseTxt = f => FASE_TXT[f.trim()]||"";
 // Semana 1 (30/11), adaptada de la semana 4 del periodo 2025-26-p05 de tu entrenador:
 // el lunes ya hiciste el fartlek, así que el resto de la semana va suave y solo hay una sesión de series cortas.
 const SEMANAS_FIJAS = {
+  // Semana 1: lunes y martes hechos; semana de regla y algo de ansiedad, y el domingo cross de 4 km.
+  // Sin series: días suaves para llegar fresca y tranquila al cross.
   "2026-11-30": [
     "Hecho: 4 km suave + fartlek 4'-3'-2'-1'-30″ alegres rc lo mismo + 10' suave",
-    "30-40' (I) muy suaves para soltar las piernas + PFG I. Al acabar, 5' caminando",
-    "Descanso",
-    "5 km (I) + 9x200 (35″-38″) rc 1' + 10' (I) · Al acabar: 2-3' caminando y respirando despacio, para terminar tranquila",
-    "8 km (I) suave + core en casa 10' (plancha, plancha lateral y puentes de glúteo)",
-    "6 km (I) + 5 km (II) + 10' (I). Al acabar, 5' caminando",
-    "Descanso"],
+    "Hecho: 35' suaves + tren superior",
+    "Descanso. Si te apetece, un paseo tranquilo o 5' de respiración lenta (pestaña Calma)",
+    "30' (I) muy suaves a sensaciones + 4 progresivos suaves. Al acabar, 5' caminando",
+    "25' (I) muy suaves + core en casa 10' (plancha, plancha lateral y puentes de glúteo)",
+    "Activación: 20' (I) muy suaves + 4 rectas cortas sin forzar. Deja preparada la ropa y el dorsal",
+    "Cross de 4 km: calienta 15' muy suaves + 4 rectas. Corre a sensaciones, sin mirar el reloj, y disfrútalo. Al acabar, 10' trotando o caminando y respiración lenta"],
+  // Lunes después del cross: recuperación (el resto de la semana, el plan)
+  "2026-12-07": [
+    "Rodaje de recuperación tras el cross: 30-40' muy suaves (I) o descanso si notas las piernas cargadas. Al acabar, estiramientos suaves",
+    null, null, null, null, null, null],
 };
 // Vuelta a la calma: en los días de calidad, terminar siempre tranquila (sin acabar con un sprint)
 const CALMA = " · Al acabar: 2-3' caminando y respirando despacio, para terminar tranquila";
@@ -466,10 +472,13 @@ function plan(){
       if (suave){ const b = baseSuave(); if (b){ days = b.days.map(limpia); v = b.v; src = "suave"; } }
       if (src==="coach") days = days.map(s=>calmaFinal(suavizaSeries(s, factorSeries(i, N))));
       const fija = window.hcEsSuscriptora && hcEsSuscriptora() ? null : SEMANAS_FIJAS[ymd(start)];
-      if (fija) return previa = { num:i+1, total:N, start, fase, v, days:rampWeek(tranqWeek(fija.slice(), start), start), src:"app", suave:false };
+      // Semana entera escrita a mano, o solo algunos días (null = el día del plan)
+      if (fija && !fija.includes(null)) return previa = { num:i+1, total:N, start, fase, v, days:rampWeek(tranqWeek(fija.slice(), start), start), src:"app", suave:false };
       const puente = !suave && id!=="race" && id!=="taper" && (fallos>=2 || previaSuave);
       if (puente) days = semanaPuente(days);
-      return previa = { num:i+1, total:N, start, fase, v, days:rampWeek(tranqWeek(restructure(dosDescansos(moveRest(days), dd===2 && !suave), start), start), start), src, suave, puente, fallos, previaSuave };
+      let final = restructure(dosDescansos(moveRest(days), dd===2 && !suave), start);
+      if (fija) final = final.map((s,k)=> fija[k] ?? s);
+      return previa = { num:i+1, total:N, start, fase, v, days:rampWeek(tranqWeek(final, start), start), src, suave, puente, fallos, previaSuave };
     });
     val = { start:st, race, raceMon, obj:o, weeks };
   }
@@ -662,7 +671,7 @@ function titulo(s){
   if (isRest(s)) return /talent/i.test(s) ? "Descanso · Talent Land" : s===DESC2_TXT ? "Descanso extra" : "Descanso";
   if (s.startsWith(TRANQ_TXT)) return "Día tranquilo";
   if (s.startsWith(RAMP_TXT)) return "Vuelta progresiva";
-  if (isRace(s)) return /^Día de carrera/.test(s) ? "Día de carrera" : "Competición";
+  if (isRace(s)) return /^Día de carrera/.test(s) ? "Día de carrera" : (s.split(":")[0].length<=30 ? s.split(":")[0] : "Competición");
   const casa = s.match(/^(Fuerza|Core) en casa/i); if (casa) return casa[0];
   const pre = /^Hecho:/.test(s) ? "Hecho · " : "";
   if (/\d+'(?:\d+″)?\s*-\s*\d+'/.test(sinParen(s))) return pre+"Fartlek en pirámide";
@@ -926,7 +935,7 @@ function weekControls(mon){
   return `<section class="card">
     <p class="kicker">¿Cómo llegas a esta semana?</p>
     ${si.kind==="plan"&&si.wk.puente?`<p style="color:var(--ink);margin-bottom:.6rem">${puenteTxt(si.wk)}</p>`:""}
-    ${isRaceWeek ? `<p>Es la semana de tu carrera: ya es suave y no se cambia.</p>` : past ? `<p>${su?"Esta semana la hiciste en versión suave.":"Semana pasada."}</p>` :
+    ${isRaceWeek ? `<p>Esta semana tienes carrera: ya está ajustada y no se cambia.</p>` : past ? `<p>${su?"Esta semana la hiciste en versión suave.":"Semana pasada."}</p>` :
       su ? `<h2>Semana suave activada</h2><p>Has cambiado esta semana por la semana más suave de la base de tu entrenador: rodajes de 4-10 km a ritmo (I), PFG y técnica. La semana siguiente vuelve al plan.</p>
         <div class="actions" style="margin-top:.7rem"><button class="btn sm" data-act="suave" data-w="${ymd(mon)}">Volver al plan normal</button></div>`
       : `<p>Si estás cansada, con molestias o con poco tiempo, cambia esta semana por una de base, más suave.</p>
