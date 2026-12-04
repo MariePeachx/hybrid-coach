@@ -1,5 +1,5 @@
 // Guarda la app en el móvil para que se abra aunque no haya conexión.
-const CACHE = "hybrid-coach-v23";
+const CACHE = "hybrid-coach-v24";
 const FILES = ["./", "index.html", "dibujos.js", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "manifest.webmanifest", "firebase-config.js", "cuenta.js?v=21"];
 
 self.addEventListener("install", e => {
